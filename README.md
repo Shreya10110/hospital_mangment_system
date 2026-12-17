@@ -12,6 +12,8 @@ CityCare is a FastAPI + Supabase PostgreSQL backend with a React/Vite patient po
 
 2. Copy `.env.example` to `.env`, configure the Supabase PostgreSQL session-pooler `DATABASE_URL`, and set a strong `JWT_SECRET`. Do not commit the resulting `.env` file.
 
+   Set `ADMIN_EMAIL` to a valid email address and `ADMIN_PASSWORD` to a strong password. The backend creates or refreshes that admin account in the connected PostgreSQL database at startup. After changing either value, restart the backend. If you prefer to run it once, use `python -m scripts.seed_admin` with the same environment. Never put the admin password in source code or the frontend.
+
 3. Run the API from the project root:
 
    `uvicorn main:app --reload --port 8010`
@@ -39,6 +41,8 @@ The first user signup is a patient. Doctor registration is available through `PO
 - Set `JWT_SECRET` to a unique high-entropy value. The development fallback is intentionally unsuitable for deployment.
 - Set backend `CORS_ORIGINS` to the deployed frontend origin and frontend `VITE_API_URL` to the deployed backend URL before building.
 - Run the backend with `uvicorn main:app --host 0.0.0.0 --port $PORT` (or your platform's equivalent) without development reload.
-- Enable a real admin bootstrap process before deployment; never let a public client promote itself.
+- Configure `ADMIN_EMAIL` and `ADMIN_PASSWORD` as backend-only deployment secrets. The startup bootstrap creates or refreshes only the configured admin account; no public client can promote itself.
 - The assistant keeps prescription answers patient-isolated. General questions send only the question—not prescriptions or patient records—to Gemini and are restricted to educational information.
+- Prescription RAG uses 1,000-character chunks with 200-character overlap, Gemini embeddings, Supabase pgvector cosine search, and JWT-derived patient filtering. Responses include retrieved prescription sources and similarity scores.
+- Run `python scripts/backfill_prescription_rag.py` to index prescriptions created before the semantic RAG upgrade.
 - Prescription PDFs are generated on demand. Cloudinary credentials alone do not upload or persist PDFs.

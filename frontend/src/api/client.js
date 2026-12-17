@@ -22,7 +22,7 @@ export async function api(path, options = {}) {
   const requestOptions = { ...options, headers: { "Content-Type":"application/json", ...(token ? {Authorization:`Bearer ${token}`} : {}), ...options.headers } };
   const response = await fetchWithRetry(`${API}${path}`, requestOptions);
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) { if (response.status === 401) localStorage.removeItem("citycare_token"); const detail=Array.isArray(data.detail)?data.detail.map(item=>item.msg).join(". "):data.detail; throw new Error(detail || "Something went wrong. Please try again."); }
+  if (!response.ok) { if (response.status === 401) localStorage.removeItem("citycare_token"); const detail=Array.isArray(data.detail)?data.detail.map(item=>item.msg).join(". "):data.detail; const error=new Error(detail || "Something went wrong. Please try again."); error.status=response.status; throw error; }
   return data;
 }
 

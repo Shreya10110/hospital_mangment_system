@@ -43,8 +43,19 @@ async def cleanup(emails):
     await db.users.delete_many({"email":{"$in":list(emails.values())}})
     await db.pool.close(); db.pool=None
 
+async def rag_counts(prescription_id):
+    await create_indexes(); db=get_database()
+    async with db.pool.acquire() as connection:
+        row=await connection.fetchrow("SELECT count(*) AS chunks,count(embedding) AS vectors FROM prescription_context_chunks WHERE prescription_id=$1::uuid",prescription_id)
+    await db.pool.close(); db.pool=None
+    return row["chunks"],row["vectors"]
+
 
 def main():
+    admin_email=os.getenv("ADMIN_EMAIL")
+    admin_password=os.getenv("ADMIN_PASSWORD")
+    if not admin_email or not admin_password:
+        raise RuntimeError("Set ADMIN_EMAIL and ADMIN_PASSWORD before running this regression")
     emails={"patient":f"patient.{STAMP}","patient2":f"patient2.{STAMP}","doctor":f"doctor.{STAMP}","hospital":f"hospital.{STAMP}","hospital2":f"hospital2.{STAMP}"}
     asyncio.run(cleanup(emails))
     hospital_id=hospital2_id=doctor_id=patient_id=patient2_id=appointment_id=prescription_id=None
@@ -57,7 +68,7 @@ def main():
         hospital_payload={"name":"Regression Care Hospital","registration_number":"REG-HOSP-2026","email":emails["hospital"],"mobile":"9000000003","address":"1 Test Avenue","city":"Pune","state":"Maharashtra","pincode":"411001","description":"Regression fixture","specializations":["Medicine"],"facilities":["OPD"]}
         status,hospital=call("/hospitals/register","POST",hospital_payload,owner_auth["access_token"]); expect(status,201,"hospital registration"); hospital_id=hospital["id"]
         status,_=call("/hospitals/register","POST",{**hospital_payload,"registration_number":"REG-HOSP-2026-B"},owner_auth["access_token"]); expect(status,409,"duplicate owner hospital")
-        status,admin_auth=call("/login","POST",{"email":os.getenv("ADMIN_EMAIL","admin@citycare.example.com"),"password":os.getenv("ADMIN_PASSWORD","CityCareLocalAdmin@2026")}); expect(status,200,"admin login"); admin_token=admin_auth["access_token"]
+        status,admin_auth=call("/login","POST",{"email":admin_email,"password":admin_password}); expect(status,200,"admin login"); admin_token=admin_auth["access_token"]
         status,_=call(f"/admin/hospitals/{hospital_id}/verify","PATCH",token=admin_token); expect(status,200,"admin hospital verification")
         owner2={**user,"email":emails["hospital2"],"mobile":"9000000005"}; status,owner2_auth=call("/signup","POST",owner2); expect(status,201,"second hospital owner signup")
         hospital2_payload={**hospital_payload,"name":"Regression Other Hospital","registration_number":"REG-HOSP-OTHER-2026","email":emails["hospital2"],"mobile":"9000000005"}
@@ -87,17 +98,20 @@ def main():
         status,_=call(f"/appointments/{appointment_id}/accept","PATCH",token=doctor_token); expect(status,200,"doctor acceptance")
         prescription={"appointment_id":appointment_id,"diagnosis":"Viral fever","medicines":[{"name":"Paracetamol","dosage":"500 mg","frequency":"Twice daily","duration":"3 days"}],"instructions":"Rest and maintain hydration","follow_up":"Review after 3 days","doctor_notes":"Monitor temperature"}
         status,created=call("/prescriptions","POST",prescription,doctor_token); expect(status,201,"prescription creation"); prescription_id=created["id"]
+        chunks,vectors=asyncio.run(rag_counts(prescription_id)); assert chunks>=4 and vectors==chunks
         status,patient_prescriptions=call("/patient/prescriptions",token=patient_token); expect(status,200,"patient prescriptions"); assert any(x["id"]==prescription_id and x["doctor"]["name"] for x in patient_prescriptions)
         status,chatbot=call("/chatbot/ask","POST",{"question":"What medicine and dosage were prescribed?","prescription_id":prescription_id},patient_token); expect(status,200,"prescription chatbot"); assert "Paracetamol" in chatbot["answer"] and "500 mg" in chatbot["answer"]
         status,summary=call("/chatbot/ask","POST",{"question":"Give me a summary of my prescription","prescription_id":prescription_id},patient_token); expect(status,200,"prescription summary"); assert "Viral fever" in summary["answer"] and "Review after 3 days" in summary["answer"]
         status,safety=call("/chatbot/ask","POST",{"question":"Can I increase my dose?","prescription_id":prescription_id},patient_token); expect(status,200,"chatbot medical safety"); assert "cannot recommend medicine changes" in safety["answer"]
+        status,medicine_info=call("/chatbot/ask","POST",{"question":"What is Paracetamol used for?","prescription_id":prescription_id},patient_token); expect(status,200,"semantic medicine information"); assert medicine_info["source"]=="prescription" and medicine_info["sources"] and "General medicine information" in medicine_info["answer"]
+        status,isolated_rag=call("/chatbot/ask","POST",{"question":"What is this medicine used for?","prescription_id":prescription_id},patient2_auth["access_token"]); expect(status,200,"RAG patient isolation"); assert not isolated_rag["sources"] and "could not find" in isolated_rag["answer"].lower()
         status,general=call("/chatbot/ask","POST",{"question":"What commonly causes fever?","prescription_id":None},patient_token); expect(status,200,"general health chatbot"); assert general["source"]=="general_health" and general["answer"].startswith("General health information:") and "temporarily unavailable" not in general["answer"]
         status,pdf=call(f"/patient/prescriptions/{prescription_id}/pdf",token=patient_token); expect(status,200,"prescription PDF"); assert pdf.startswith(b"%PDF")
         status,_=call(f"/patient/prescriptions/{prescription_id}",token=patient2_auth["access_token"]); expect(status,404,"patient prescription isolation")
         status,_=call("/doctor/dashboard",token=patient_token); expect(status,403,"role authorization")
         status,dashboard=call("/patient/dashboard",token=patient_token); expect(status,200,"patient dashboard"); assert dashboard["completed_count"]>=1
         status,schedule=call(f"/doctor/schedule?date={booking_date}",token=doctor_token); expect(status,200,"doctor schedule"); assert any(x["id"]==appointment_id for x in schedule)
-        print("PASS: ordered verification, hospital affiliation isolation, admin visibility, booking, prescription, PDF, and patient isolation")
+        print("PASS: verification, affiliation isolation, booking, prescription, PDF, pgvector RAG, medicine information, and patient isolation")
     finally:
         asyncio.run(cleanup(emails))
 

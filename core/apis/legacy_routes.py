@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timezone, date
 from fastapi import APIRouter, Depends, HTTPException, Response, status
 from core.database.database import DuplicateKeyError, get_database
@@ -7,6 +8,7 @@ from core.models.domain import *
 from core.services import available_slots, validate_booking_date, SLOTS, patient_context, prescription_intent
 from services.pdf_service import prescription_pdf
 from services.general_health_service import general_health_answer
+from services.rag_service import answer as rag_answer, ingest_prescription, is_prescription_related
 
 router = APIRouter()
 def utc(): return datetime.now(timezone.utc)
@@ -231,6 +233,8 @@ async def prescription(payload:PrescriptionCreate,user=Depends(require("doctor")
     data["_id"]=result.inserted_id; data["pdf_url"]=f"/patient/prescriptions/{result.inserted_id}/pdf"
     await get_database().prescriptions.update_one({"_id":result.inserted_id},{"$set":{"pdf_url":data["pdf_url"]}})
     await get_database().appointments.update_one({"_id":appointment["_id"]},{"$set":{"status":"completed","updated_at":utc()}})
+    try: await ingest_prescription(data)
+    except Exception: logging.exception("Prescription saved but RAG indexing failed for %s", result.inserted_id)
     return serialize(data)
 @router.get("/patient/prescriptions")
 async def patient_prescriptions(user=Depends(require("patient"))):
@@ -255,13 +259,15 @@ async def prescription_detail(prescription_id:str,user=Depends(current_user)):
     if user["role"]=="doctor" and doc["doctor_id"]!=user["id"]: raise HTTPException(403,"This prescription is not assigned to you")
     if user["role"] not in {"patient","doctor"}: raise HTTPException(403,"You do not have permission for this prescription")
     return await enrich_prescription(doc)
+
 @router.post("/chatbot/ask")
 async def ask(payload:AskCreate,user=Depends(require("patient"))):
-    if payload.prescription_id or prescription_intent(payload.question):
-        answer=await patient_context(user["id"],payload.question,payload.prescription_id); source="prescription"
+    sources=[]
+    if payload.prescription_id or prescription_intent(payload.question) or await is_prescription_related(user["id"],payload.question):
+        answer,sources=await rag_answer(user["id"],payload.question,payload.prescription_id); source="prescription"
     else:
         answer=await general_health_answer(payload.question); source="general_health"
-    return {"answer":answer,"source":source,"disclaimer":"Prescription answers repeat stored records; general answers are educational only. Consult your doctor for medical decisions."}
+    return {"answer":answer,"source":source,"sources":sources,"disclaimer":"Prescription answers use only your retrieved records; medicine-purpose and general answers are educational only. Consult your doctor for medical decisions."}
 
 # --- T12–T28: administration, workspaces, and complete care lifecycle -------
 async def owned_hospital(user: dict, verified: bool = False):

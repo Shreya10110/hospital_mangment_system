@@ -32,7 +32,7 @@ async def patient_context(patient_id: str, question: str, prescription_id: str |
     normalized=question.lower().replace("follow-up","follow up"); words=set(re.findall(r"[a-z0-9]+",normalized))
     urgent={"chest pain","cannot breathe","can't breathe","unconscious","severe bleeding","suicidal","overdose"}
     if any(term in normalized for term in urgent):return "This may need urgent medical attention. Contact your local emergency service or go to the nearest emergency department now."
-    if words & {"change","increase","decrease","stop","replace","side","effects","safe","pregnant","allergy"} or "can i take" in normalized:
+    if words & {"change","increase","decrease","stop","replace","safe","pregnant","allergy"} or "can i take" in normalized:
         return "I cannot recommend medicine changes or assess safety. Please contact your doctor or pharmacist; I can only repeat what is written in your prescription."
 
     def medicines(doc):

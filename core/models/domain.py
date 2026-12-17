@@ -34,3 +34,6 @@ class PrescriptionCreate(BaseModel):
     follow_up: str | None = Field(default=None, max_length=500)
     doctor_notes: str | None = Field(default=None, max_length=2000)
 class AskCreate(BaseModel): question: str = Field(min_length=2, max_length=1000); prescription_id: str | None = None
+
+# Voice-booking schemas live in voice_agent/voice_agent_schemas.py; re-exported here for compatibility.
+from voice_agent.voice_agent_schemas import VoiceBookingInterpret, VoiceBookingOption  # noqa: E402, F401

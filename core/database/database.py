@@ -13,9 +13,10 @@ TABLES={
  "applications":("doctor_hospital_applications",{"doctor_id":"uuid","hospital_id":"uuid","status":"text","created_at":"timestamptz","updated_at":"timestamptz"}),
  "appointments":("appointments",{"patient_id":"uuid","doctor_id":"uuid","hospital_id":"uuid","date":"date","slot":"text","reason":"text","patient_age":"int","temperature":"float","symptoms":"array","status":"text","created_at":"timestamptz","updated_at":"timestamptz"}),
  "prescriptions":("prescriptions",{"appointment_id":"uuid","patient_id":"uuid","doctor_id":"uuid","hospital_id":"uuid","diagnosis":"text","medicines":"json","instructions":"text","follow_up":"text","doctor_notes":"text","pdf_url":"text","text":"text","created_at":"timestamptz"}),
- "rag_chunks":("prescription_context_chunks",{"prescription_id":"uuid","patient_id":"uuid","doctor_id":"uuid","hospital_id":"uuid","appointment_id":"uuid","source":"text","text":"text","tokens":"array","created_at":"timestamptz"})}
+ "rag_chunks":("prescription_context_chunks",{"prescription_id":"uuid","patient_id":"uuid","doctor_id":"uuid","hospital_id":"uuid","appointment_id":"uuid","source":"text","chunk_type":"text","medicine_name":"text","text":"text","tokens":"array","embedding_model":"text","created_at":"timestamptz"})}
 
 DDL=[
+"CREATE EXTENSION IF NOT EXISTS vector WITH SCHEMA extensions",
 "CREATE TABLE IF NOT EXISTS users(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),first_name text NOT NULL,last_name text NOT NULL,email text NOT NULL,mobile text NOT NULL,password_hash text,role text NOT NULL CHECK(role IN ('patient','hospital','admin')),created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now())",
 "CREATE UNIQUE INDEX IF NOT EXISTS users_email_uq ON users(lower(email))",
 "CREATE TABLE IF NOT EXISTS doctors(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),first_name text NOT NULL,last_name text NOT NULL,email text NOT NULL,mobile text NOT NULL,password_hash text,role text NOT NULL DEFAULT 'doctor',verification_status text NOT NULL DEFAULT 'pending',qualification text,specialization text,experience integer,medical_registration_number text,bio text,consultation_fee double precision,profile_image text,created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now())",
@@ -26,7 +27,13 @@ DDL=[
 "ALTER TABLE appointments ADD COLUMN IF NOT EXISTS patient_age integer CHECK(patient_age BETWEEN 0 AND 120)",
 "CREATE UNIQUE INDEX IF NOT EXISTS appointments_active_slot_uq ON appointments(hospital_id,doctor_id,date,slot) WHERE status IN ('booked','confirmed')",
 "CREATE TABLE IF NOT EXISTS prescriptions(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),appointment_id uuid NOT NULL UNIQUE REFERENCES appointments(id) ON DELETE CASCADE,patient_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,doctor_id uuid NOT NULL REFERENCES doctors(id) ON DELETE CASCADE,hospital_id uuid NOT NULL REFERENCES hospitals(id) ON DELETE CASCADE,diagnosis text NOT NULL,medicines jsonb NOT NULL DEFAULT '[]',instructions text NOT NULL,follow_up text,doctor_notes text,pdf_url text,text text,created_at timestamptz NOT NULL DEFAULT now())",
-"CREATE TABLE IF NOT EXISTS prescription_context_chunks(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),prescription_id uuid NOT NULL REFERENCES prescriptions(id) ON DELETE CASCADE,patient_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,doctor_id uuid NOT NULL REFERENCES doctors(id) ON DELETE CASCADE,hospital_id uuid NOT NULL REFERENCES hospitals(id) ON DELETE CASCADE,appointment_id uuid NOT NULL REFERENCES appointments(id) ON DELETE CASCADE,source text NOT NULL DEFAULT 'prescription',text text NOT NULL,tokens text[] NOT NULL DEFAULT '{}',created_at timestamptz NOT NULL DEFAULT now())"]
+"CREATE TABLE IF NOT EXISTS prescription_context_chunks(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),prescription_id uuid NOT NULL REFERENCES prescriptions(id) ON DELETE CASCADE,patient_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,doctor_id uuid NOT NULL REFERENCES doctors(id) ON DELETE CASCADE,hospital_id uuid NOT NULL REFERENCES hospitals(id) ON DELETE CASCADE,appointment_id uuid NOT NULL REFERENCES appointments(id) ON DELETE CASCADE,source text NOT NULL DEFAULT 'prescription',chunk_type text NOT NULL DEFAULT 'general',medicine_name text,text text NOT NULL,tokens text[] NOT NULL DEFAULT '{}',embedding_model text,embedding extensions.vector(768),created_at timestamptz NOT NULL DEFAULT now())",
+"ALTER TABLE prescription_context_chunks ADD COLUMN IF NOT EXISTS chunk_type text NOT NULL DEFAULT 'general'",
+"ALTER TABLE prescription_context_chunks ADD COLUMN IF NOT EXISTS medicine_name text",
+"ALTER TABLE prescription_context_chunks ADD COLUMN IF NOT EXISTS embedding_model text",
+"ALTER TABLE prescription_context_chunks ADD COLUMN IF NOT EXISTS embedding extensions.vector(768)",
+"CREATE INDEX IF NOT EXISTS prescription_context_chunks_patient_idx ON prescription_context_chunks(patient_id,prescription_id)",
+"CREATE INDEX IF NOT EXISTS prescription_context_chunks_embedding_hnsw ON prescription_context_chunks USING hnsw (embedding extensions.vector_cosine_ops) WHERE embedding IS NOT NULL"]
 
 def _matches(doc,query):
  for key,expected in (query or {}).items():

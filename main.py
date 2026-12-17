@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 load_dotenv()
 
 from core.database.database import create_indexes
+from services.admin_bootstrap import ensure_admin
 from core.apis.routes import router
 
 local_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
@@ -19,7 +20,9 @@ allowed_origins = list(dict.fromkeys(local_origins + configured_origins))
 
 @asynccontextmanager
 async def lifespan(app):
-    await create_indexes(); yield
+    await create_indexes()
+    await ensure_admin()
+    yield
 app=FastAPI(title="CityCare API",version="1.0.0",lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
