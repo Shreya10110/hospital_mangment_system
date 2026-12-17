@@ -633,8 +633,8 @@
   }
 
   .voice-transcript {
-    min-height: 360px;
-    max-height: 500px;
+    min-height: 300px;
+    max-height: 48vh;
   }
 }
 
@@ -645,22 +645,102 @@
   }
 
   .voice-dashboard-cta {
-    padding: 10px;
+    padding: 10px 14px;
   }
 
   .voice-booking-page {
     max-width: 100%;
   }
 
+  .voice-back-link {
+    margin-bottom: 12px;
+  }
+
+  .voice-booking-head {
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .voice-progress {
+    padding: 14px;
+    margin-bottom: 14px;
+  }
+
   .voice-stepper {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    display: flex;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scroll-snap-type: x mandatory;
+    scrollbar-width: none;
+    gap: 7px;
+    padding-bottom: 2px;
+  }
+
+  .voice-stepper::-webkit-scrollbar {
+    display: none;
+  }
+
+  .voice-stepper li {
+    flex: 0 0 auto;
+    scroll-snap-align: start;
+    padding: 6px 10px;
   }
 
   .voice-transcript {
-    padding: 15px;
+    min-height: 240px;
+    max-height: 44vh;
+    padding: 14px;
+  }
+
+  .voice-intro {
+    padding: 18px 8px;
   }
 
   .voice-message {
-    max-width: 100%;
+    max-width: 94%;
+  }
+
+  .voice-controls,
+  .voice-summary-card {
+    padding: 16px;
+  }
+
+  .voice-mic-button,
+  .voice-repeat-button,
+  .voice-reset-button,
+  .voice-choice-list button {
+    min-height: 44px;
+  }
+
+  .voice-answer-row input {
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .dashboard-book-actions,
+  .appointment-book-actions {
+    flex-direction: column;
+  }
+
+  .voice-dashboard-cta,
+  .dashboard-book-actions .primary,
+  .appointment-book-actions .primary {
+    width: 100%;
+  }
+
+  .voice-audio-toggles {
+    width: 100%;
+  }
+
+  .voice-pill-toggle {
+    flex: 1;
+    justify-content: center;
+  }
+
+  .voice-summary-card dl div {
+    grid-template-columns: 1fr;
+    gap: 2px;
   }
 }
