@@ -140,6 +140,7 @@ The repository also includes a Vercel SPA rewrite for frontend routes.
 
 ## Further reading
 
+- [Resume points and interview explanations](docs/RESUME_AND_INTERVIEW_GUIDE.md)
 - [Voice booking flow and slot conflict behavior](docs/VOICE_BOOKING_FLOW.md)
 - [Voice agent backend](voice_agent/README.md) and [frontend](frontend/src/voice_agent/README.md)
 - [Deployment blueprint](render.yaml)
